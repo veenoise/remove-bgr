@@ -315,69 +315,75 @@ pub fn refine_mask_with_guide(
     const RADIUS: isize = 12;
     const RADIUS_SQ: isize = RADIUS * RADIUS;
     const TWO_SIGMA_COLOR_SQ: f32 = 2.0 * 40.0 * 40.0;
+    const MAX_BOUNDARY_PIXELS: usize = 60_000;
 
+    // Collect stroke boundary pixels, capped to prevent DoS from adversarial checkerboard guides.
+    let mut boundary_pixels = Vec::new();
     for y in 0..h {
         for x in 0..w {
             let idx = y * w + x;
-            let hint = hints[idx];
-            if hint == GuideHint::Neutral {
+            if hints[idx] == GuideHint::Neutral {
                 continue;
             }
-
-            // Only propagate from boundary pixels of a stroke to keep complexity low.
             let is_boundary = (x > 0 && hints[idx - 1] == GuideHint::Neutral)
                 || (x + 1 < w && hints[idx + 1] == GuideHint::Neutral)
                 || (y > 0 && hints[idx - w] == GuideHint::Neutral)
                 || (y + 1 < h && hints[idx + w] == GuideHint::Neutral);
-            if !is_boundary {
-                continue;
+            if is_boundary {
+                boundary_pixels.push((x, y, idx));
+                if boundary_pixels.len() > MAX_BOUNDARY_PIXELS {
+                    return Ok(());
+                }
             }
+        }
+    }
 
-            let hr = orig_raw[idx * 3] as f32;
-            let hg = orig_raw[idx * 3 + 1] as f32;
-            let hb = orig_raw[idx * 3 + 2] as f32;
+    for (x, y, idx) in boundary_pixels {
+        let hint = hints[idx];
+        let hr = orig_raw[idx * 3] as f32;
+        let hg = orig_raw[idx * 3 + 1] as f32;
+        let hb = orig_raw[idx * 3 + 2] as f32;
 
-            let y_min = (y as isize - RADIUS).max(0) as usize;
-            let y_max = (y as isize + RADIUS).min(h as isize - 1) as usize;
-            let x_min = (x as isize - RADIUS).max(0) as usize;
-            let x_max = (x as isize + RADIUS).min(w as isize - 1) as usize;
+        let y_min = (y as isize - RADIUS).max(0) as usize;
+        let y_max = (y as isize + RADIUS).min(h as isize - 1) as usize;
+        let x_min = (x as isize - RADIUS).max(0) as usize;
+        let x_max = (x as isize + RADIUS).min(w as isize - 1) as usize;
 
-            for ny in y_min..=y_max {
-                let dy = ny as isize - y as isize;
-                for nx in x_min..=x_max {
-                    let dx = nx as isize - x as isize;
-                    let dist_sq = dx * dx + dy * dy;
-                    if dist_sq == 0 || dist_sq > RADIUS_SQ {
-                        continue;
-                    }
-                    let n_idx = ny * w + nx;
-                    if hints[n_idx] != GuideHint::Neutral {
-                        continue;
-                    }
+        for ny in y_min..=y_max {
+            let dy = ny as isize - y as isize;
+            for nx in x_min..=x_max {
+                let dx = nx as isize - x as isize;
+                let dist_sq = dx * dx + dy * dy;
+                if dist_sq == 0 || dist_sq > RADIUS_SQ {
+                    continue;
+                }
+                let n_idx = ny * w + nx;
+                if hints[n_idx] != GuideHint::Neutral {
+                    continue;
+                }
 
-                    let nr = orig_raw[n_idx * 3] as f32;
-                    let ng = orig_raw[n_idx * 3 + 1] as f32;
-                    let nb = orig_raw[n_idx * 3 + 2] as f32;
-                    let color_dist_sq =
-                        (nr - hr) * (nr - hr) + (ng - hg) * (ng - hg) + (nb - hb) * (nb - hb);
+                let nr = orig_raw[n_idx * 3] as f32;
+                let ng = orig_raw[n_idx * 3 + 1] as f32;
+                let nb = orig_raw[n_idx * 3 + 2] as f32;
+                let color_dist_sq =
+                    (nr - hr) * (nr - hr) + (ng - hg) * (ng - hg) + (nb - hb) * (nb - hb);
 
-                    let spatial = 1.0 - ((dist_sq as f32).sqrt() / (RADIUS as f32 + 1.0));
-                    let color_sim = (-color_dist_sq / TWO_SIGMA_COLOR_SQ).exp();
-                    let weight = spatial * color_sim;
+                let spatial = 1.0 - ((dist_sq as f32).sqrt() / (RADIUS as f32 + 1.0));
+                let color_sim = (-color_dist_sq / TWO_SIGMA_COLOR_SQ).exp();
+                let weight = spatial * color_sim;
 
-                    match hint {
-                        GuideHint::Keep => {
-                            if weight > keep_w[n_idx] {
-                                keep_w[n_idx] = weight;
-                            }
+                match hint {
+                    GuideHint::Keep => {
+                        if weight > keep_w[n_idx] {
+                            keep_w[n_idx] = weight;
                         }
-                        GuideHint::Erase => {
-                            if weight > erase_w[n_idx] {
-                                erase_w[n_idx] = weight;
-                            }
-                        }
-                        GuideHint::Neutral => {}
                     }
+                    GuideHint::Erase => {
+                        if weight > erase_w[n_idx] {
+                            erase_w[n_idx] = weight;
+                        }
+                    }
+                    GuideHint::Neutral => {}
                 }
             }
         }

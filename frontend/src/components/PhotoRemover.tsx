@@ -434,17 +434,42 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
     setBannerError(null);
 
     try {
-      const form = new FormData();
-      form.append("image", item.file, item.file.name);
-      const res = await fetch("/api/remove-bg?format=webp", {
-        method: "POST",
-        body: form,
-      });
-      if (!res.ok) {
-        setBannerError(await readFriendlyError(res, maxBytes));
-        return;
+      let blob: Blob | null = null;
+
+      if (item.resultUrl) {
+        blob = await new Promise<Blob | null>((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              resolve(null);
+              return;
+            }
+            ctx.drawImage(img, 0, 0);
+            canvas.toBlob((out) => resolve(out), "image/webp", 0.92);
+          };
+          img.onerror = () => resolve(null);
+          img.src = item.resultUrl!;
+        });
       }
-      const blob = await res.blob();
+
+      if (!blob) {
+        const form = new FormData();
+        form.append("image", item.file, item.file.name);
+        const res = await fetch("/api/remove-bg?format=webp", {
+          method: "POST",
+          body: form,
+        });
+        if (!res.ok) {
+          setBannerError(await readFriendlyError(res, maxBytes));
+          return;
+        }
+        blob = await res.blob();
+      }
+
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
