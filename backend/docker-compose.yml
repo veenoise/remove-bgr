@@ -1,0 +1,47 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MODEL_PATH: "/models/isnet-general-use.onnx"
+      MAX_CONCURRENT_JOBS: "2"
+      LOG_JSON: "true"
+    volumes:
+      - ./models:/models:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "4.0"
+
+  api-demo:
+    profiles: ["demo"]
+    build: .
+    command: ["--demo", "--trust-proxy"]
+    ports:
+      - "8080:8080"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MODEL_PATH: "/models/isnet-general-use.onnx"
+      LOG_JSON: "true"
+    volumes:
+      - ./models:/models:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "2.0"
