@@ -1,0 +1,392 @@
+.card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 32px 24px;
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.heading {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.demoPill {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lead {
+  margin: 0 0 24px;
+  color: var(--ink-secondary);
+  max-width: 56ch;
+}
+
+.dropZone {
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  background: var(--bg-page);
+  padding: 48px 20px;
+  text-align: center;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.dropZoneActive {
+  border-color: var(--accent);
+  background: var(--bg-subtle);
+}
+
+.hiddenInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 14px 28px;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.primaryButton:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.secondaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.quietButton {
+  background: none;
+  border: none;
+  padding: 8px 12px;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quietButton:hover:not(:disabled) {
+  color: var(--accent-hover);
+}
+
+.quietButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.dropHint {
+  margin: 16px 0 6px;
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.limitHint {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink-secondary);
+}
+
+.errorBox {
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--error-border);
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+
+.errorText {
+  margin: 0;
+  font-weight: 500;
+}
+
+.stage {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 300px;
+  max-height: 480px;
+  overflow: hidden;
+}
+
+.stageChecker {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(45deg, #e5ebf0 25%, transparent 25%),
+    linear-gradient(-45deg, #e5ebf0 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e5ebf0 75%),
+    linear-gradient(-45deg, transparent 75%, #e5ebf0 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 0 12px, 12px -12px, -12px 0;
+}
+
+.stageWhite {
+  background: #ffffff;
+}
+
+.stageGray {
+  background: #cfd8e0;
+}
+
+.previewImage {
+  max-width: 100%;
+  max-height: 440px;
+  width: auto;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.processingBar {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.statusText {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.controlsRow {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bgGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bgLabel {
+  font-size: 15px;
+  color: var(--ink-secondary);
+  margin-right: 4px;
+}
+
+.bgChip {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bgChipActive {
+  border-color: var(--accent);
+  background: var(--bg-subtle);
+  color: var(--accent);
+}
+
+.actionsRow {
+  margin-top: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.batchSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  margin-bottom: 18px;
+}
+
+.batchActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.grid {
+  margin-top: 20px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.photoCard {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.cardStage {
+  padding: 12px;
+  height: 210px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.cardImage {
+  max-width: 100%;
+  max-height: 186px;
+  width: auto;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.cardBody {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.cardName {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardStatus {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.cardError {
+  margin: 0;
+  font-size: 14px;
+  color: var(--error-ink);
+  font-weight: 500;
+}
+
+.cardActions {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cardPrimaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.cardPrimaryButton:hover {
+  background: var(--accent-hover);
+}
+
+@media (max-width: 600px) {
+  .card {
+    padding: 22px 16px;
+  }
+
+  .heading {
+    font-size: 24px;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    width: 100%;
+  }
+}
