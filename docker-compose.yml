@@ -35,11 +35,12 @@ services:
   backend-demo:
     profiles: ["demo"]
     build: ./backend
-    command: ["--demo", "--trust-proxy"]
+    command: ["--demo", "--trust-proxy", "--disable-rate-limit"]
     environment:
       HOST: "0.0.0.0"
       PORT: "8080"
       MODEL_PATH: "/models/isnet-general-use.onnx"
+      DISABLE_RATE_LIMIT: "true"
       LOG_JSON: "true"
     volumes:
       - ./backend/models:/models:ro

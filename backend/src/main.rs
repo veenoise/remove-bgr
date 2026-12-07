@@ -19,6 +19,7 @@ async fn main() {
         max_upload_bytes = config.max_upload_bytes,
         max_dimension = config.max_dimension,
         max_pixels = config.max_pixels,
+        rate_limit_enabled = !config.disable_rate_limit,
         model_path = %config.model_path.display(),
         "starting removebgr-api"
     );
@@ -38,7 +39,7 @@ async fn main() {
     );
 
     let state = AppState::new(Arc::new(remover), Arc::new(gate), config.clone());
-    let app = build_router(state, true);
+    let app = build_router(state, !config.disable_rate_limit);
 
     let addr: SocketAddr = format!("{}:{}", config.host, config.port)
         .parse()

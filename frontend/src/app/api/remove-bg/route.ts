@@ -14,6 +14,12 @@ export async function POST(request: NextRequest) {
   if (contentType) {
     headers.set("content-type", contentType);
   }
+  const visitorIp =
+    request.headers.get("cf-connecting-ip") ??
+    request.headers.get("x-forwarded-for");
+  if (visitorIp) {
+    headers.set("x-forwarded-for", visitorIp);
+  }
 
   try {
     const body = await request.arrayBuffer();

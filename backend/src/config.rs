@@ -70,13 +70,17 @@ pub struct Config {
     #[arg(long, env = "CORS_ORIGINS", value_delimiter = ',')]
     pub cors_origins: Vec<String>,
 
-    /// Rate limit replenishment period in milliseconds per token (default: 5000ms in demo, 500ms in prod)
+    /// Rate limit replenishment period in milliseconds per token (default: 2000ms in demo, 500ms in prod)
     #[arg(long, env = "RATE_LIMIT_PERIOD_MS")]
     pub rate_limit_period_ms: Option<u64>,
 
-    /// Rate limit burst size per IP (default: 2 in demo, 10 in prod)
+    /// Rate limit burst size per IP (default: 6 in demo, 10 in prod)
     #[arg(long, env = "RATE_LIMIT_BURST")]
     pub rate_limit_burst: Option<u32>,
+
+    /// Disable built-in IP rate limiting (use only behind Cloudflare Tunnel or another trusted edge WAF)
+    #[arg(long, env = "DISABLE_RATE_LIMIT", default_value_t = false)]
+    pub disable_rate_limit: bool,
 
     /// Emit structured JSON logs
     #[arg(long, env = "LOG_JSON", default_value_t = false)]
@@ -103,6 +107,7 @@ pub struct EffectiveConfig {
     pub cors_origins: Vec<String>,
     pub rate_limit_period_ms: u64,
     pub rate_limit_burst: u32,
+    pub disable_rate_limit: bool,
     pub log_json: bool,
 }
 
@@ -118,7 +123,7 @@ impl Config {
             default_rate_burst,
         ) = if self.demo {
             // Public demo mode strictly locks concurrency to 1 image at a time.
-            (1, 8, 4 * 1024 * 1024, 2048, 4_000_000, 5_000, 2)
+            (1, 8, 4 * 1024 * 1024, 2048, 4_000_000, 2_000, 6)
         } else {
             (
                 self.max_concurrent_jobs.max(1),
@@ -164,6 +169,7 @@ impl Config {
                 .unwrap_or(default_rate_period_ms)
                 .max(10),
             rate_limit_burst: self.rate_limit_burst.unwrap_or(default_rate_burst).max(1),
+            disable_rate_limit: self.disable_rate_limit,
             log_json: self.log_json,
         }
     }
@@ -206,5 +212,15 @@ mod tests {
         assert_eq!(eff.max_upload_bytes, 10 * 1024 * 1024);
         assert_eq!(eff.max_dimension, 4096);
         assert_eq!(eff.max_pixels, 16_000_000);
+        assert!(!eff.disable_rate_limit);
+    }
+
+    #[test]
+    fn disable_rate_limit_flag_is_respected() {
+        let cfg = Config::parse_from(["removebgr-api", "--demo", "--disable-rate-limit"]);
+        let eff = cfg.effective();
+        assert!(eff.demo);
+        assert!(eff.disable_rate_limit);
+        assert_eq!(eff.max_concurrent_jobs, 1);
     }
 }

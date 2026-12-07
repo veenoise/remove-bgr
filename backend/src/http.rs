@@ -77,11 +77,10 @@ pub fn build_router(state: AppState, enable_rate_limit: bool) -> Router {
 
     let health_routes = Router::new()
         .route("/healthz", get(healthz))
-        .route("/readyz", get(readyz));
+        .route("/readyz", get(readyz))
+        .route("/v1/info", get(info));
 
-    let api_routes = Router::new()
-        .route("/v1/info", get(info))
-        .route("/v1/remove-bg", post(remove_bg));
+    let api_routes = Router::new().route("/v1/remove-bg", post(remove_bg));
 
     let api_routes = if enable_rate_limit {
         let period = Duration::from_millis(config.rate_limit_period_ms);

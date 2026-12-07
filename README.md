@@ -62,7 +62,9 @@ Frontend environment variables:
 | Max upload size | `10 MB` | `4 MB` |
 | Max side length | `4096 px` | `2048 px` |
 | Max total pixels | `16,000,000` | `4,000,000` |
-| Rate limit | `2 req/s` (burst `10`) | `1 req / 5s` (burst `2`) |
+| Rate limit | `2 req/s` (burst `10`) | `1 req / 2s` (burst `6`, or disabled via `--disable-rate-limit`) |
+
+When hosting behind Cloudflare Tunnel with Cloudflare rate limiting rules at the edge, pass `--disable-rate-limit` (or `DISABLE_RATE_LIMIT=true`) on the backend so visitors are not double-throttled. The `demo` profile in `docker-compose.yml` sets this automatically.
 
 ## License
 
