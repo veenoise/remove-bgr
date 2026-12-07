@@ -57,6 +57,11 @@ export default function MaskEditor({
   const [ready, setReady] = useState(false);
   const [undoCount, setUndoCount] = useState(0);
   const [applying, setApplying] = useState(false);
+  const [cursorPos, setCursorPos] = useState<{
+    x: number;
+    y: number;
+    diameter: number;
+  } | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dimsRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
@@ -155,7 +160,26 @@ export default function MaskEditor({
     };
   };
 
+  const updateCursor = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === "touch") {
+      setCursorPos(null);
+      return;
+    }
+    const canvas = canvasRef.current;
+    if (!canvas || canvas.width === 0) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const scale = rect.width / canvas.width;
+    const diameter = Math.max(8, getBrushRadiusPx() * 2 * scale);
+    setCursorPos({
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      diameter,
+    });
+  };
+
   const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    updateCursor(event);
     if (!ready || !origDataRef.current || !alphaRef.current) return;
     const pt = toCanvasPoint(event.clientX, event.clientY);
     if (!pt) return;
@@ -186,6 +210,7 @@ export default function MaskEditor({
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    updateCursor(event);
     if (!drawingRef.current || !origDataRef.current || !alphaRef.current) return;
     const pt = toCanvasPoint(event.clientX, event.clientY);
     if (!pt) return;
@@ -339,14 +364,34 @@ export default function MaskEditor({
       </div>
 
       <div className={`${styles.canvasStage} ${stageClass}`}>
-        <canvas
-          ref={canvasRef}
-          className={styles.canvas}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={stopDrawing}
-          onPointerCancel={stopDrawing}
-        />
+        <div className={styles.canvasWrap}>
+          <canvas
+            ref={canvasRef}
+            className={styles.canvas}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={stopDrawing}
+            onPointerCancel={stopDrawing}
+            onPointerLeave={() => {
+              setCursorPos(null);
+              stopDrawing();
+            }}
+          />
+          {cursorPos && (
+            <span
+              aria-hidden="true"
+              className={`${styles.brushCursor} ${
+                mode === "keep" ? styles.brushCursorKeep : styles.brushCursorErase
+              }`}
+              style={{
+                left: cursorPos.x,
+                top: cursorPos.y,
+                width: cursorPos.diameter,
+                height: cursorPos.diameter,
+              }}
+            />
+          )}
+        </div>
       </div>
 
       <div className={styles.bottomRow}>
