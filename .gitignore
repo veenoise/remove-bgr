@@ -1,0 +1,10 @@
+/backend/target
+/backend/models/*.onnx
+/backend/models/*.onnx.tmp
+/frontend/node_modules
+/frontend/.next
+/frontend/out
+.env
+.env.*
+*.swp
+.DS_Store

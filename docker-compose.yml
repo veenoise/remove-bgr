@@ -1,0 +1,68 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MODEL_PATH: "/models/isnet-general-use.onnx"
+      MAX_CONCURRENT_JOBS: "2"
+      LOG_JSON: "true"
+    volumes:
+      - ./backend/models:/models:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "4.0"
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      BACKEND_URL: "http://backend:8080"
+      DEMO_MODE: "false"
+    depends_on:
+      - backend
+    security_opt:
+      - no-new-privileges:true
+
+  backend-demo:
+    profiles: ["demo"]
+    build: ./backend
+    command: ["--demo", "--trust-proxy"]
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      MODEL_PATH: "/models/isnet-general-use.onnx"
+      LOG_JSON: "true"
+    volumes:
+      - ./backend/models:/models:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "2.0"
+
+  frontend-demo:
+    profiles: ["demo"]
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      BACKEND_URL: "http://backend-demo:8080"
+      DEMO_MODE: "true"
+    depends_on:
+      - backend-demo
+    security_opt:
+      - no-new-privileges:true
