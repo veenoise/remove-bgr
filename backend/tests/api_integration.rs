@@ -187,3 +187,37 @@ async fn rejects_multipart_with_multiple_images_in_demo_mode() {
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn accepts_image_and_guide_mask_in_demo_mode() {
+    let (app, _) = make_demo_app(Duration::ZERO, 5, 4);
+    let png = make_png(16, 16);
+    let guide = make_png(16, 16);
+    let boundary = "----RemoveBgGuideBoundary";
+
+    let mut body = Vec::new();
+    for (name, bytes) in [("image", &png), ("guide_mask", &guide)] {
+        body.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
+        body.extend_from_slice(
+            format!(
+                "Content-Disposition: form-data; name=\"{name}\"; filename=\"{name}.png\"\r\nContent-Type: image/png\r\n\r\n"
+            )
+            .as_bytes(),
+        );
+        body.extend_from_slice(bytes);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
+
+    let req = Request::post("/v1/remove-bg")
+        .header(
+            header::CONTENT_TYPE,
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(body))
+        .unwrap();
+
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
+}

@@ -141,12 +141,24 @@ pub fn preprocess_isnet(img: &DynamicImage, model_size: u32) -> Result<Vec<f32>,
     Ok(nchw)
 }
 
-/// Normalizes the predicted mask, resizes it back to original dimensions, applies it as the
-/// alpha channel, and freshly encodes the image (stripping all EXIF/XMP/ICC/trailing data).
+/// Normalizes the predicted mask, resizes it back to original dimensions, optionally refines it
+/// using a user-painted guide mask, applies it as the alpha channel, and freshly encodes the image.
 pub fn apply_mask_and_encode(
     original: &DynamicImage,
     mask: &[f32],
     mask_size: u32,
+    format: OutputFormat,
+) -> Result<Vec<u8>, ApiError> {
+    apply_mask_with_guide_and_encode(original, mask, mask_size, None, format)
+}
+
+/// Same as [`apply_mask_and_encode`], with an optional user-painted guide mask for edge-snapping
+/// keep/erase assistance.
+pub fn apply_mask_with_guide_and_encode(
+    original: &DynamicImage,
+    mask: &[f32],
+    mask_size: u32,
+    guide: Option<&DynamicImage>,
     format: OutputFormat,
 ) -> Result<Vec<u8>, ApiError> {
     let expected_len = (mask_size as usize) * (mask_size as usize);
@@ -185,7 +197,10 @@ pub fn apply_mask_and_encode(
         .resize(&src_mask, &mut dst_mask, Some(&options))
         .map_err(|e| ApiError::InferenceFailed(format!("mask resize error: {e}")))?;
 
-    let alpha = dst_mask.into_vec();
+    let mut alpha = dst_mask.into_vec();
+    if let Some(guide_img) = guide {
+        refine_mask_with_guide(&orig_rgb, orig_w, orig_h, &mut alpha, guide_img)?;
+    }
     let mut out_rgba = RgbaImage::new(orig_w, orig_h);
 
     for (idx, (rgb_px, out_px)) in orig_rgb.pixels().zip(out_rgba.pixels_mut()).enumerate() {
@@ -204,6 +219,189 @@ pub fn apply_mask_and_encode(
         .map_err(|e| ApiError::InferenceFailed(format!("output encode error: {e}")))?;
 
     Ok(encoded)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GuideHint {
+    Neutral,
+    Keep,
+    Erase,
+}
+
+fn classify_guide_pixel(r: u8, g: u8, b: u8, a: u8) -> GuideHint {
+    if a < 128 {
+        return GuideHint::Neutral;
+    }
+    if g > r.saturating_add(30) && g >= 120 {
+        return GuideHint::Keep;
+    }
+    if r > g.saturating_add(30) && r >= 120 {
+        return GuideHint::Erase;
+    }
+    if r >= 200 && g >= 200 && b >= 200 {
+        return GuideHint::Keep;
+    }
+    if r <= 55 && g <= 55 && b <= 55 {
+        return GuideHint::Erase;
+    }
+    GuideHint::Neutral
+}
+
+/// Refines `alpha` in-place using a user-painted `guide` image.
+///
+/// Green/white strokes force keep (`255`) and red/black strokes force erase (`0`).
+/// Near stroke edges (within 12 px), neutral pixels with similar RGB color to the
+/// hinted region are snapped toward keep or erase.
+pub fn refine_mask_with_guide(
+    orig_rgb: &image::RgbImage,
+    orig_w: u32,
+    orig_h: u32,
+    alpha: &mut [u8],
+    guide: &DynamicImage,
+) -> Result<(), ApiError> {
+    let guide_rgba = if guide.width() == orig_w && guide.height() == orig_h {
+        guide.to_rgba8()
+    } else {
+        let src_rgba = guide.to_rgba8();
+        let src_img = FirImage::from_vec_u8(
+            guide.width(),
+            guide.height(),
+            src_rgba.into_raw(),
+            PixelType::U8x4,
+        )
+        .map_err(|e| ApiError::InvalidImage(format!("guide mask buffer error: {e}")))?;
+        let mut dst_img = FirImage::new(orig_w, orig_h, PixelType::U8x4);
+        let mut resizer = Resizer::new();
+        let opts = ResizeOptions::new().resize_alg(ResizeAlg::Nearest);
+        resizer
+            .resize(&src_img, &mut dst_img, Some(&opts))
+            .map_err(|e| ApiError::InvalidImage(format!("guide mask resize error: {e}")))?;
+        RgbaImage::from_raw(orig_w, orig_h, dst_img.into_vec())
+            .ok_or_else(|| ApiError::InvalidImage("failed to reconstruct resized guide mask".to_string()))?
+    };
+
+    let w = orig_w as usize;
+    let h = orig_h as usize;
+    let total = w * h;
+    if alpha.len() != total {
+        return Err(ApiError::InferenceFailed(
+            "alpha buffer length mismatch during guide refinement".to_string(),
+        ));
+    }
+
+    let mut hints = vec![GuideHint::Neutral; total];
+    let mut has_hints = false;
+    for (idx, px) in guide_rgba.pixels().enumerate() {
+        let hint = classify_guide_pixel(px[0], px[1], px[2], px[3]);
+        if hint != GuideHint::Neutral {
+            hints[idx] = hint;
+            has_hints = true;
+            alpha[idx] = match hint {
+                GuideHint::Keep => 255,
+                GuideHint::Erase => 0,
+                GuideHint::Neutral => alpha[idx],
+            };
+        }
+    }
+
+    if !has_hints {
+        return Ok(());
+    }
+
+    let orig_raw = orig_rgb.as_raw();
+    let mut keep_w = vec![0.0_f32; total];
+    let mut erase_w = vec![0.0_f32; total];
+
+    const RADIUS: isize = 12;
+    const RADIUS_SQ: isize = RADIUS * RADIUS;
+    const TWO_SIGMA_COLOR_SQ: f32 = 2.0 * 40.0 * 40.0;
+
+    for y in 0..h {
+        for x in 0..w {
+            let idx = y * w + x;
+            let hint = hints[idx];
+            if hint == GuideHint::Neutral {
+                continue;
+            }
+
+            // Only propagate from boundary pixels of a stroke to keep complexity low.
+            let is_boundary = (x > 0 && hints[idx - 1] == GuideHint::Neutral)
+                || (x + 1 < w && hints[idx + 1] == GuideHint::Neutral)
+                || (y > 0 && hints[idx - w] == GuideHint::Neutral)
+                || (y + 1 < h && hints[idx + w] == GuideHint::Neutral);
+            if !is_boundary {
+                continue;
+            }
+
+            let hr = orig_raw[idx * 3] as f32;
+            let hg = orig_raw[idx * 3 + 1] as f32;
+            let hb = orig_raw[idx * 3 + 2] as f32;
+
+            let y_min = (y as isize - RADIUS).max(0) as usize;
+            let y_max = (y as isize + RADIUS).min(h as isize - 1) as usize;
+            let x_min = (x as isize - RADIUS).max(0) as usize;
+            let x_max = (x as isize + RADIUS).min(w as isize - 1) as usize;
+
+            for ny in y_min..=y_max {
+                let dy = ny as isize - y as isize;
+                for nx in x_min..=x_max {
+                    let dx = nx as isize - x as isize;
+                    let dist_sq = dx * dx + dy * dy;
+                    if dist_sq == 0 || dist_sq > RADIUS_SQ {
+                        continue;
+                    }
+                    let n_idx = ny * w + nx;
+                    if hints[n_idx] != GuideHint::Neutral {
+                        continue;
+                    }
+
+                    let nr = orig_raw[n_idx * 3] as f32;
+                    let ng = orig_raw[n_idx * 3 + 1] as f32;
+                    let nb = orig_raw[n_idx * 3 + 2] as f32;
+                    let color_dist_sq =
+                        (nr - hr) * (nr - hr) + (ng - hg) * (ng - hg) + (nb - hb) * (nb - hb);
+
+                    let spatial = 1.0 - ((dist_sq as f32).sqrt() / (RADIUS as f32 + 1.0));
+                    let color_sim = (-color_dist_sq / TWO_SIGMA_COLOR_SQ).exp();
+                    let weight = spatial * color_sim;
+
+                    match hint {
+                        GuideHint::Keep => {
+                            if weight > keep_w[n_idx] {
+                                keep_w[n_idx] = weight;
+                            }
+                        }
+                        GuideHint::Erase => {
+                            if weight > erase_w[n_idx] {
+                                erase_w[n_idx] = weight;
+                            }
+                        }
+                        GuideHint::Neutral => {}
+                    }
+                }
+            }
+        }
+    }
+
+    for idx in 0..total {
+        if hints[idx] != GuideHint::Neutral {
+            continue;
+        }
+        let kw = keep_w[idx];
+        let ew = erase_w[idx];
+        if kw <= 0.0 && ew <= 0.0 {
+            continue;
+        }
+        let (target, strength) = if kw >= ew {
+            (255.0_f32, kw.clamp(0.0, 1.0))
+        } else {
+            (0.0_f32, ew.clamp(0.0, 1.0))
+        };
+        let blended = (1.0 - strength) * (alpha[idx] as f32) + strength * target;
+        alpha[idx] = blended.round().clamp(0.0, 255.0) as u8;
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -275,5 +473,34 @@ mod tests {
         let out_img = image::load_from_memory(&out_png).unwrap();
         assert_eq!(out_img.dimensions(), (32, 24));
         assert!(out_img.color().has_alpha());
+    }
+
+    #[test]
+    fn refine_mask_with_guide_snaps_to_color_edges() {
+        // Left half (x < 16): red subject; right half (x >= 16): blue background.
+        let orig_rgb: image::RgbImage = ImageBuffer::from_fn(32, 16, |x, _| {
+            if x < 16 {
+                Rgb([210, 40, 40])
+            } else {
+                Rgb([30, 80, 220])
+            }
+        });
+        let mut alpha = vec![0_u8; 32 * 16];
+
+        // Paint a small green Keep hint at x=12, y=8 inside the red region.
+        let mut guide_rgba = RgbaImage::new(32, 16);
+        for x in 10..=13 {
+            guide_rgba.put_pixel(x, 8, Rgba([40, 220, 40, 255]));
+        }
+        let guide = DynamicImage::ImageRgba8(guide_rgba);
+
+        refine_mask_with_guide(&orig_rgb, 32, 16, &mut alpha, &guide).unwrap();
+
+        // Direct hinted pixel is kept (255).
+        assert_eq!(alpha[8 * 32 + 12], 255);
+        // Neighbor inside same-colored red region (x=15, y=8) snaps strongly toward Keep.
+        assert!(alpha[8 * 32 + 15] > 180, "expected red neighbor to snap keep, got {}", alpha[8 * 32 + 15]);
+        // Neighbor across the color edge in blue region (x=17, y=8) stays near 0.
+        assert!(alpha[8 * 32 + 17] < 20, "expected blue neighbor to stay erased, got {}", alpha[8 * 32 + 17]);
     }
 }

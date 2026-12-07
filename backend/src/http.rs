@@ -1,7 +1,8 @@
 use crate::config::EffectiveConfig;
 use crate::error::ApiError;
 use crate::image_ops::{
-    apply_mask_and_encode, preprocess_isnet, validate_and_decode, ImageLimits, OutputFormat,
+    apply_mask_with_guide_and_encode, preprocess_isnet, validate_and_decode, ImageLimits,
+    OutputFormat,
 };
 use crate::inference::{BackgroundRemover, ISNET_INPUT_SIZE};
 use crate::limiter::ConcurrencyGate;
@@ -107,7 +108,10 @@ pub fn build_router(state: AppState, enable_rate_limit: bool) -> Router {
     };
 
     let x_request_id = HeaderName::from_static("x-request-id");
-    let body_limit = config.max_upload_bytes.saturating_add(64 * 1024);
+    let body_limit = config
+        .max_upload_bytes
+        .saturating_mul(2)
+        .saturating_add(64 * 1024);
 
     let mut router = Router::new()
         .merge(health_routes)
@@ -191,7 +195,7 @@ async fn remove_bg(
     req: Request,
 ) -> Result<Response, ApiError> {
     let output_format = OutputFormat::from_query(query.format.as_deref())?;
-    let image_bytes = extract_single_image(&state, &headers, req).await?;
+    let (image_bytes, guide_bytes) = extract_image_and_guide(&state, &headers, req).await?;
 
     // Acquire concurrency slot (1 at a time in --demo mode, bounded queue).
     let _permit = state.gate.acquire().await?;
@@ -208,9 +212,19 @@ async fn remove_bg(
 
     let output_bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, ApiError> {
         let decoded = validate_and_decode(&image_bytes, &limits)?;
+        let decoded_guide = match guide_bytes {
+            Some(ref gb) => Some(validate_and_decode(gb, &limits)?),
+            None => None,
+        };
         let input_tensor = preprocess_isnet(&decoded, model_size)?;
         let mask = remover.predict_mask(input_tensor, model_size)?;
-        apply_mask_and_encode(&decoded, &mask, model_size, output_format)
+        apply_mask_with_guide_and_encode(
+            &decoded,
+            &mask,
+            model_size,
+            decoded_guide.as_ref(),
+            output_format,
+        )
     })
     .await
     .map_err(|e| ApiError::InferenceFailed(format!("worker task panicked or cancelled: {e}")))??;
@@ -231,11 +245,11 @@ async fn remove_bg(
         .into_response())
 }
 
-async fn extract_single_image(
+async fn extract_image_and_guide(
     state: &AppState,
     headers: &HeaderMap,
     req: Request,
-) -> Result<Bytes, ApiError> {
+) -> Result<(Bytes, Option<Bytes>), ApiError> {
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -248,6 +262,7 @@ async fn extract_single_image(
         })?;
 
         let mut selected: Option<Bytes> = None;
+        let mut guide_mask: Option<Bytes> = None;
 
         while let Some(field) = multipart.next_field().await.map_err(|e| {
             let msg = e.to_string();
@@ -259,10 +274,30 @@ async fn extract_single_image(
                 ApiError::BadRequest(format!("malformed multipart field: {msg}"))
             }
         })? {
-            let is_file_field = field.file_name().is_some()
-                || matches!(field.name(), Some("image") | Some("file"));
+            let field_name = field.name().unwrap_or("");
+            let is_guide_field = matches!(field_name, "guide_mask" | "mask");
+            let is_file_field =
+                field.file_name().is_some() || matches!(field_name, "image" | "file");
 
-            if !is_file_field {
+            if !is_guide_field && !is_file_field {
+                continue;
+            }
+
+            if is_guide_field {
+                if guide_mask.is_some() {
+                    return Err(ApiError::BadRequest(
+                        "only 1 guide_mask per request is supported".to_string(),
+                    ));
+                }
+                let data = field.bytes().await.map_err(|e| {
+                    ApiError::BadRequest(format!("failed to read guide_mask field: {e}"))
+                })?;
+                if data.len() > state.config.max_upload_bytes {
+                    return Err(ApiError::PayloadTooLarge {
+                        max_bytes: state.config.max_upload_bytes,
+                    });
+                }
+                guide_mask = Some(data);
                 continue;
             }
 
@@ -287,12 +322,13 @@ async fn extract_single_image(
             selected = Some(data);
         }
 
-        selected.ok_or_else(|| {
+        let image = selected.ok_or_else(|| {
             ApiError::BadRequest(
                 "missing image file in multipart form (use field name 'image' or 'file')"
                     .to_string(),
             )
-        })
+        })?;
+        Ok((image, guide_mask))
     } else {
         let body = Bytes::from_request(req, state).await.map_err(|e| {
             let msg = e.to_string();
@@ -311,6 +347,6 @@ async fn extract_single_image(
             });
         }
 
-        Ok(body)
+        Ok((body, None))
     }
 }

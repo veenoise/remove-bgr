@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import MaskEditor from "./MaskEditor";
 import styles from "./PhotoRemover.module.css";
 
 interface ApiInfo {
@@ -99,6 +100,7 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [showOriginal, setShowOriginal] = useState(false);
   const [stageBg, setStageBg] = useState<StageBackground>("checker");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const urlsRef = useRef<Set<string>>(new Set());
@@ -245,6 +247,7 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
     setBannerError(null);
     setShowOriginal(false);
     setStageBg("checker");
+    setEditingId(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -489,6 +492,33 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
     (item) => item.status === "queued" || item.status === "processing",
   ).length;
 
+  const editingItem = editingId
+    ? items.find((item) => item.id === editingId && item.resultUrl) ?? null
+    : null;
+
+  const handleApplyTouchUp = (itemId: string, refinedBlob: Blob) => {
+    const nextUrl = trackUrl(URL.createObjectURL(refinedBlob));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        releaseUrl(item.resultUrl);
+        return { ...item, resultUrl: nextUrl };
+      }),
+    );
+    setEditingId(null);
+  };
+
+  if (editingItem && editingItem.resultUrl) {
+    return (
+      <MaskEditor
+        originalUrl={editingItem.originalUrl}
+        resultUrl={editingItem.resultUrl}
+        onApply={(blob) => handleApplyTouchUp(editingItem.id, blob)}
+        onCancel={() => setEditingId(null)}
+      />
+    );
+  }
+
   return (
     <section className={styles.card} aria-label="Background remover">
       <div className={styles.topBar}>
@@ -664,6 +694,15 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
                     Save photo
                   </a>
                 )}
+                {singleItem.resultUrl && (
+                  <button
+                    type="button"
+                    className={styles.secondaryButton}
+                    onClick={() => setEditingId(singleItem.id)}
+                  >
+                    Touch up
+                  </button>
+                )}
                 {!isDemo && (
                   <button
                     type="button"
@@ -809,6 +848,15 @@ export default function PhotoRemover({ initialDemoMode }: PhotoRemoverProps) {
                           >
                             Save
                           </a>
+                        )}
+                        {item.resultUrl && (
+                          <button
+                            type="button"
+                            className={styles.secondaryButton}
+                            onClick={() => setEditingId(item.id)}
+                          >
+                            Touch up
+                          </button>
                         )}
                         <button
                           type="button"
