@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -8,9 +8,45 @@ const plusJakarta = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "Remove BGR",
-  description: "Remove the background from a photo in seconds.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "remove-bgr",
+    template: "%s | remove-bgr",
+  },
+  description:
+    "Remove the background from a photo in seconds. Open-source and built in Rust.",
+  applicationName: "remove-bgr",
+  keywords: [
+    "background remover",
+    "remove background",
+    "transparent png",
+    "rust",
+    "open source",
+  ],
+  openGraph: {
+    type: "website",
+    title: "remove-bgr",
+    description:
+      "Remove the background from a photo in seconds. Open-source and built in Rust.",
+    siteName: "remove-bgr",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "remove-bgr",
+    description:
+      "Remove the background from a photo in seconds. Open-source and built in Rust.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#F2F5F7",
 };
 
 export default function RootLayout({

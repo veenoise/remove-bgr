@@ -1,3 +1,4 @@
+import BrandLogo from "@/components/BrandLogo";
 import PhotoRemover from "@/components/PhotoRemover";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +9,10 @@ export default function HomePage() {
   return (
     <div className="pageShell">
       <header className="header">
-        <h1 className="brand">Remove BGR</h1>
+        <h1 className="brandHeading">
+          <BrandLogo />
+        </h1>
+        <span className="brandNote">Open-source Rust tool</span>
       </header>
 
       <main className="main">
@@ -16,7 +20,10 @@ export default function HomePage() {
       </main>
 
       <footer className="footer">
-        <p>Photos stay in memory while processing and are deleted right away.</p>
+        <p>
+          Photos stay in memory while processing and are deleted right away. Open-source
+          under Apache-2.0.
+        </p>
       </footer>
     </div>
   );
