@@ -112,6 +112,38 @@ pub fn validate_and_decode(bytes: &[u8], limits: &ImageLimits) -> Result<Dynamic
         .map_err(|e| ApiError::InvalidImage(format!("failed to decode image: {e}")))
 }
 
+/// Downscales `img` so its longest side is at most `max_dim`, preserving aspect ratio.
+/// Images already within `max_dim` are returned unchanged.
+pub fn downscale_to_max_dimension(
+    img: DynamicImage,
+    max_dim: u32,
+) -> Result<DynamicImage, ApiError> {
+    let (w, h) = (img.width(), img.height());
+    let longest = w.max(h);
+    if longest <= max_dim || max_dim == 0 {
+        return Ok(img);
+    }
+
+    let scale = max_dim as f64 / longest as f64;
+    let new_w = ((w as f64 * scale).round() as u32).max(1);
+    let new_h = ((h as f64 * scale).round() as u32).max(1);
+
+    let rgb = img.to_rgb8();
+    let src = FirImage::from_vec_u8(w, h, rgb.into_raw(), PixelType::U8x3)
+        .map_err(|e| ApiError::InferenceFailed(format!("downscale source buffer error: {e}")))?;
+    let mut dst = FirImage::new(new_w, new_h, PixelType::U8x3);
+
+    let mut resizer = Resizer::new();
+    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear));
+    resizer
+        .resize(&src, &mut dst, Some(&options))
+        .map_err(|e| ApiError::InferenceFailed(format!("downscale resize error: {e}")))?;
+
+    let resized = image::RgbImage::from_raw(new_w, new_h, dst.into_vec())
+        .ok_or_else(|| ApiError::InferenceFailed("failed to build downscaled image".to_string()))?;
+    Ok(DynamicImage::ImageRgb8(resized))
+}
+
 /// Resizes the image to `model_size x model_size` RGB and converts to NCHW float32 tensor
 /// normalized with IS-Net parameters: `(pixel / 255.0) - 0.5`.
 pub fn preprocess_isnet(img: &DynamicImage, model_size: u32) -> Result<Vec<f32>, ApiError> {
@@ -508,5 +540,16 @@ mod tests {
         assert!(alpha[8 * 32 + 15] > 180, "expected red neighbor to snap keep, got {}", alpha[8 * 32 + 15]);
         // Neighbor across the color edge in blue region (x=17, y=8) stays near 0.
         assert!(alpha[8 * 32 + 17] < 20, "expected blue neighbor to stay erased, got {}", alpha[8 * 32 + 17]);
+    }
+
+    #[test]
+    fn downscale_preserves_aspect_ratio_and_skips_small_images() {
+        let small = DynamicImage::ImageRgb8(ImageBuffer::new(800, 600));
+        let unchanged = downscale_to_max_dimension(small, 1600).unwrap();
+        assert_eq!(unchanged.dimensions(), (800, 600));
+
+        let large = DynamicImage::ImageRgb8(ImageBuffer::new(3000, 1500));
+        let scaled = downscale_to_max_dimension(large, 1600).unwrap();
+        assert_eq!(scaled.dimensions(), (1600, 800));
     }
 }

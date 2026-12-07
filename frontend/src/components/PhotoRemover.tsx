@@ -30,7 +30,7 @@ interface PhotoItem {
 }
 
 const ALLOWED_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const DEFAULT_MAX_BYTES = 4 * 1024 * 1024;
+const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_BATCH_FILES = 20;
 
 function formatMegabytes(bytes: number): string {

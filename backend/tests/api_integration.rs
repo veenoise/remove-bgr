@@ -221,3 +221,38 @@ async fn accepts_image_and_guide_mask_in_demo_mode() {
     assert_eq!(res.status(), StatusCode::OK);
     assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
 }
+
+#[tokio::test]
+async fn demo_mode_auto_downscales_large_photos_like_remove_bg() {
+    let cfg = Config::parse_from([
+        "removebgr-api",
+        "--demo",
+        "--max-output-dimension",
+        "64",
+    ])
+    .effective();
+
+    let remover = Arc::new(MockRemover::new(Duration::ZERO));
+    let gate = Arc::new(ConcurrencyGate::new(
+        cfg.max_concurrent_jobs,
+        cfg.max_queue_depth,
+        cfg.queue_wait(),
+    ));
+    let mut state = AppState::new(remover, gate, cfg);
+    state.model_size = 32;
+    let app = build_router(state, false);
+
+    let large_png = make_png(200, 100);
+    let req = Request::post("/v1/remove-bg")
+        .header(header::CONTENT_TYPE, "image/png")
+        .body(Body::from(large_png))
+        .unwrap();
+
+    let res = app.oneshot(req).await.unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+
+    let out_bytes = res.into_body().collect().await.unwrap().to_bytes();
+    let out_img = image::load_from_memory(&out_bytes).unwrap();
+    assert_eq!(out_img.width(), 64);
+    assert_eq!(out_img.height(), 32);
+}

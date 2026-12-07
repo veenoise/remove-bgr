@@ -1,8 +1,8 @@
 use crate::config::EffectiveConfig;
 use crate::error::ApiError;
 use crate::image_ops::{
-    apply_mask_with_guide_and_encode, preprocess_isnet, validate_and_decode, ImageLimits,
-    OutputFormat,
+    apply_mask_with_guide_and_encode, downscale_to_max_dimension, preprocess_isnet,
+    validate_and_decode, ImageLimits, OutputFormat,
 };
 use crate::inference::{BackgroundRemover, ISNET_INPUT_SIZE};
 use crate::limiter::ConcurrencyGate;
@@ -64,6 +64,7 @@ struct InfoResponse {
     max_upload_bytes: usize,
     max_dimension: u32,
     max_pixels: u64,
+    max_output_dimension: Option<u32>,
     queue_wait_secs: u64,
     max_queue_depth: usize,
     in_flight: usize,
@@ -178,6 +179,7 @@ async fn info(State(state): State<AppState>) -> Json<InfoResponse> {
         max_upload_bytes: state.config.max_upload_bytes,
         max_dimension: state.config.max_dimension,
         max_pixels: state.config.max_pixels,
+        max_output_dimension: state.config.max_output_dimension,
         queue_wait_secs: state.config.queue_wait_secs,
         max_queue_depth: state.config.max_queue_depth,
         in_flight: state.gate.in_flight(),
@@ -208,9 +210,13 @@ async fn remove_bg(
 
     let remover = Arc::clone(&state.remover);
     let model_size = state.model_size;
+    let max_output_dim = state.config.max_output_dimension;
 
     let output_bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, ApiError> {
-        let decoded = validate_and_decode(&image_bytes, &limits)?;
+        let mut decoded = validate_and_decode(&image_bytes, &limits)?;
+        if let Some(max_out) = max_output_dim {
+            decoded = downscale_to_max_dimension(decoded, max_out)?;
+        }
         let decoded_guide = match guide_bytes {
             Some(ref gb) => Some(validate_and_decode(gb, &limits)?),
             None => None,

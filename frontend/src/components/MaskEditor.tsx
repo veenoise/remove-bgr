@@ -93,8 +93,8 @@ export default function MaskEditor({
     Promise.all([loadImage(originalUrl), loadImage(resultUrl)])
       .then(([origImg, resImg]) => {
         if (!active) return;
-        const width = origImg.naturalWidth;
-        const height = origImg.naturalHeight;
+        const width = resImg.naturalWidth || origImg.naturalWidth;
+        const height = resImg.naturalHeight || origImg.naturalHeight;
         dimsRef.current = { width, height };
 
         const offOrig = document.createElement("canvas");

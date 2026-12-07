@@ -38,17 +38,21 @@ pub struct Config {
     #[arg(long, env = "MAX_QUEUE_DEPTH")]
     pub max_queue_depth: Option<usize>,
 
-    /// Maximum upload body size in bytes (default: 4 MiB in demo, 10 MiB in prod)
+    /// Maximum upload body size in bytes (default: 10 MiB in demo, 20 MiB in prod)
     #[arg(long, env = "MAX_UPLOAD_BYTES")]
     pub max_upload_bytes: Option<usize>,
 
-    /// Maximum allowed image width or height in pixels (default: 2048 in demo, 4096 in prod)
+    /// Hard decode limit for image width or height in pixels (default: 8192)
     #[arg(long, env = "MAX_DIMENSION")]
     pub max_dimension: Option<u32>,
 
-    /// Maximum total pixels (width * height) allowed (default: 4M in demo, 16M in prod)
+    /// Hard decode limit for total pixels (width * height) (default: 48M)
     #[arg(long, env = "MAX_PIXELS")]
     pub max_pixels: Option<u64>,
+
+    /// Automatically downscale output so longest side is at most this many pixels (default: 1600 in demo, unlimited in prod)
+    #[arg(long, env = "MAX_OUTPUT_DIMENSION")]
+    pub max_output_dimension: Option<u32>,
 
     /// ONNX Runtime intra-op threads per session
     #[arg(long, env = "ORT_INTRA_THREADS", default_value_t = 4)]
@@ -99,6 +103,7 @@ pub struct EffectiveConfig {
     pub max_upload_bytes: usize,
     pub max_dimension: u32,
     pub max_pixels: u64,
+    pub max_output_dimension: Option<u32>,
     pub max_decode_alloc_bytes: u64,
     pub ort_intra_threads: usize,
     pub ort_inter_threads: usize,
@@ -121,26 +126,28 @@ impl Config {
             default_pixels,
             default_rate_period_ms,
             default_rate_burst,
+            default_output_dim,
         ) = if self.demo {
-            // Public demo mode strictly locks concurrency to 1 image at a time.
-            (1, 8, 4 * 1024 * 1024, 2048, 4_000_000, 2_000, 6)
+            // Public demo mode locks concurrency to 1 and auto-downscales output to 1600px.
+            (1, 8, 10 * 1024 * 1024, 8192, 48_000_000, 2_000, 6, Some(1600))
         } else {
             (
                 self.max_concurrent_jobs.max(1),
                 32,
-                10 * 1024 * 1024,
-                4096,
-                16_000_000,
+                20 * 1024 * 1024,
+                8192,
+                48_000_000,
                 500,
                 10,
+                None,
             )
         };
 
         let max_pixels = self.max_pixels.unwrap_or(default_pixels).max(1);
-        // Cap decode allocation to ~4 bytes/pixel * 2 + 16 MiB headroom to block decompression bombs.
+        // Cap decode allocation to ~4 bytes/pixel + 32 MiB headroom to block decompression bombs.
         let max_decode_alloc_bytes = max_pixels
-            .saturating_mul(8)
-            .saturating_add(16 * 1024 * 1024);
+            .saturating_mul(4)
+            .saturating_add(32 * 1024 * 1024);
 
         EffectiveConfig {
             host: self.host.clone(),
@@ -153,6 +160,7 @@ impl Config {
             max_upload_bytes: self.max_upload_bytes.unwrap_or(default_upload_bytes).max(1024),
             max_dimension: self.max_dimension.unwrap_or(default_dimension).max(64),
             max_pixels,
+            max_output_dimension: self.max_output_dimension.or(default_output_dim),
             max_decode_alloc_bytes,
             ort_intra_threads: self.ort_intra_threads.max(1),
             ort_inter_threads: self.ort_inter_threads.max(1),
@@ -196,9 +204,10 @@ mod tests {
 
         assert!(eff.demo);
         assert_eq!(eff.max_concurrent_jobs, 1);
-        assert_eq!(eff.max_upload_bytes, 4 * 1024 * 1024);
-        assert_eq!(eff.max_dimension, 2048);
-        assert_eq!(eff.max_pixels, 4_000_000);
+        assert_eq!(eff.max_upload_bytes, 10 * 1024 * 1024);
+        assert_eq!(eff.max_dimension, 8192);
+        assert_eq!(eff.max_pixels, 48_000_000);
+        assert_eq!(eff.max_output_dimension, Some(1600));
         assert_eq!(eff.max_queue_depth, 8);
     }
 
@@ -209,9 +218,10 @@ mod tests {
 
         assert!(!eff.demo);
         assert_eq!(eff.max_concurrent_jobs, 4);
-        assert_eq!(eff.max_upload_bytes, 10 * 1024 * 1024);
-        assert_eq!(eff.max_dimension, 4096);
-        assert_eq!(eff.max_pixels, 16_000_000);
+        assert_eq!(eff.max_upload_bytes, 20 * 1024 * 1024);
+        assert_eq!(eff.max_dimension, 8192);
+        assert_eq!(eff.max_pixels, 48_000_000);
+        assert_eq!(eff.max_output_dimension, None);
         assert!(!eff.disable_rate_limit);
     }
 
