@@ -15,13 +15,13 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
-use tower_http::timeout::TimeoutLayer;
 use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::key_extractor::{PeerIpKeyExtractor, SmartIpKeyExtractor};
 use tower_governor::GovernorLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
 use tower_http::trace::TraceLayer;
 
 #[derive(Clone)]
@@ -262,9 +262,9 @@ async fn extract_image_and_guide(
         .to_ascii_lowercase();
 
     if content_type.starts_with("multipart/form-data") {
-        let mut multipart = Multipart::from_request(req, state).await.map_err(|e| {
-            ApiError::BadRequest(format!("invalid multipart payload: {e}"))
-        })?;
+        let mut multipart = Multipart::from_request(req, state)
+            .await
+            .map_err(|e| ApiError::BadRequest(format!("invalid multipart payload: {e}")))?;
 
         let mut selected: Option<Bytes> = None;
         let mut guide_mask: Option<Bytes> = None;

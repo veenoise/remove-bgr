@@ -19,7 +19,11 @@ pub struct Config {
     pub port: u16,
 
     /// Path to the ONNX model file (IS-Net)
-    #[arg(long, env = "MODEL_PATH", default_value = "models/isnet-general-use.onnx")]
+    #[arg(
+        long,
+        env = "MODEL_PATH",
+        default_value = "models/isnet-general-use.onnx"
+    )]
     pub model_path: PathBuf,
 
     /// Enable public demo mode (forces 1 image at a time + stricter security limits)
@@ -129,7 +133,16 @@ impl Config {
             default_output_dim,
         ) = if self.demo {
             // Public demo mode locks concurrency to 1 and auto-downscales output to 1600px.
-            (1, 8, 10 * 1024 * 1024, 8192, 48_000_000, 2_000, 6, Some(1600))
+            (
+                1,
+                8,
+                10 * 1024 * 1024,
+                8192,
+                48_000_000,
+                2_000,
+                6,
+                Some(1600),
+            )
         } else {
             (
                 self.max_concurrent_jobs.max(1),
@@ -157,7 +170,10 @@ impl Config {
             max_concurrent_jobs,
             queue_wait_secs: self.queue_wait_secs.max(1),
             max_queue_depth: self.max_queue_depth.unwrap_or(default_queue_depth).max(1),
-            max_upload_bytes: self.max_upload_bytes.unwrap_or(default_upload_bytes).max(1024),
+            max_upload_bytes: self
+                .max_upload_bytes
+                .unwrap_or(default_upload_bytes)
+                .max(1024),
             max_dimension: self.max_dimension.unwrap_or(default_dimension).max(64),
             max_pixels,
             max_output_dimension: self.max_output_dimension.or(default_output_dim),

@@ -51,8 +51,9 @@ impl BackgroundRemover for MockRemover {
 }
 
 fn make_png(width: u32, height: u32) -> Vec<u8> {
-    let img: ImageBuffer<Rgb<u8>, Vec<u8>> =
-        ImageBuffer::from_fn(width, height, |x, y| Rgb([(x % 255) as u8, (y % 255) as u8, 200]));
+    let img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(width, height, |x, y| {
+        Rgb([(x % 255) as u8, (y % 255) as u8, 200])
+    });
     let mut buf = Vec::new();
     DynamicImage::ImageRgb8(img)
         .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
@@ -98,7 +99,10 @@ async fn health_and_info_endpoints_expose_demo_limits_and_security_headers() {
         .unwrap();
     assert_eq!(health.status(), StatusCode::OK);
     assert_eq!(
-        health.headers().get(header::X_CONTENT_TYPE_OPTIONS).unwrap(),
+        health
+            .headers()
+            .get(header::X_CONTENT_TYPE_OPTIONS)
+            .unwrap(),
         "nosniff"
     );
     assert_eq!(
@@ -136,9 +140,15 @@ async fn demo_mode_processes_single_image_and_serializes_concurrent_requests() {
     let res2 = res2.unwrap();
 
     assert_eq!(res1.status(), StatusCode::OK);
-    assert_eq!(res1.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
+    assert_eq!(
+        res1.headers().get(header::CONTENT_TYPE).unwrap(),
+        "image/png"
+    );
     assert_eq!(res2.status(), StatusCode::OK);
-    assert_eq!(res2.headers().get(header::CONTENT_TYPE).unwrap(), "image/webp");
+    assert_eq!(
+        res2.headers().get(header::CONTENT_TYPE).unwrap(),
+        "image/webp"
+    );
 
     // Demo mode must never exceed 1 concurrent inference job.
     assert_eq!(remover.peak_active.load(Ordering::Acquire), 1);
@@ -219,18 +229,16 @@ async fn accepts_image_and_guide_mask_in_demo_mode() {
 
     let res = app.oneshot(req).await.unwrap();
     assert_eq!(res.status(), StatusCode::OK);
-    assert_eq!(res.headers().get(header::CONTENT_TYPE).unwrap(), "image/png");
+    assert_eq!(
+        res.headers().get(header::CONTENT_TYPE).unwrap(),
+        "image/png"
+    );
 }
 
 #[tokio::test]
 async fn demo_mode_auto_downscales_large_photos_like_remove_bg() {
-    let cfg = Config::parse_from([
-        "removebgr-api",
-        "--demo",
-        "--max-output-dimension",
-        "64",
-    ])
-    .effective();
+    let cfg =
+        Config::parse_from(["removebgr-api", "--demo", "--max-output-dimension", "64"]).effective();
 
     let remover = Arc::new(MockRemover::new(Duration::ZERO));
     let gate = Arc::new(ConcurrencyGate::new(

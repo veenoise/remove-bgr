@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1-bookworm AS builder
+FROM rust:1-trixie AS builder
 WORKDIR /build
 
 # Cache dependencies first
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock* build.rs ./
 RUN mkdir -p src && echo "fn main() {}" > src/main.rs && cargo build --release && rm -rf src
 
 # Build the actual binary
@@ -16,7 +16,7 @@ RUN mkdir -p /out && \
     cp target/release/removebgr-api /out/removebgr-api && \
     find target/release -maxdepth 3 -name "libonnxruntime*.so*" -exec cp -P {} /out/ \; || true
 
-FROM debian:bookworm-slim AS runtime
+FROM debian:trixie-slim AS runtime
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates libstdc++6 && \

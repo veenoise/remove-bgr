@@ -106,16 +106,18 @@ impl BackgroundRemover for OnnxRemover {
 
         let s = size as usize;
         let shape = [1_usize, 3, s, s];
-        let input_tensor = Tensor::from_array((shape, input_nchw.into_boxed_slice()))
-            .map_err(|e| ApiError::InferenceFailed(format!("failed to create input tensor: {e}")))?;
+        let input_tensor =
+            Tensor::from_array((shape, input_nchw.into_boxed_slice())).map_err(|e| {
+                ApiError::InferenceFailed(format!("failed to create input tensor: {e}"))
+            })?;
 
         let outputs = session
             .run(ort::inputs![input_tensor])
             .map_err(|e| ApiError::InferenceFailed(format!("ONNX inference failed: {e}")))?;
 
-        let (_, data) = outputs[0]
-            .try_extract_tensor::<f32>()
-            .map_err(|e| ApiError::InferenceFailed(format!("failed to extract output tensor: {e}")))?;
+        let (_, data) = outputs[0].try_extract_tensor::<f32>().map_err(|e| {
+            ApiError::InferenceFailed(format!("failed to extract output tensor: {e}"))
+        })?;
 
         let expected = s * s;
         if data.len() < expected {

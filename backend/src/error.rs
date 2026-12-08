@@ -55,7 +55,9 @@ struct ErrorBody<'a> {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code, public_message, retry_after) = match &self {
-            ApiError::BadRequest(msg) => (StatusCode::BAD_REQUEST, "BAD_REQUEST", msg.clone(), None),
+            ApiError::BadRequest(msg) => {
+                (StatusCode::BAD_REQUEST, "BAD_REQUEST", msg.clone(), None)
+            }
             ApiError::DemoSingleImageOnly => (
                 StatusCode::BAD_REQUEST,
                 "DEMO_SINGLE_IMAGE_ONLY",

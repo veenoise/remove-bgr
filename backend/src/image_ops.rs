@@ -308,8 +308,9 @@ pub fn refine_mask_with_guide(
         resizer
             .resize(&src_img, &mut dst_img, Some(&opts))
             .map_err(|e| ApiError::InvalidImage(format!("guide mask resize error: {e}")))?;
-        RgbaImage::from_raw(orig_w, orig_h, dst_img.into_vec())
-            .ok_or_else(|| ApiError::InvalidImage("failed to reconstruct resized guide mask".to_string()))?
+        RgbaImage::from_raw(orig_w, orig_h, dst_img.into_vec()).ok_or_else(|| {
+            ApiError::InvalidImage("failed to reconstruct resized guide mask".to_string())
+        })?
     };
 
     let w = orig_w as usize;
@@ -448,8 +449,9 @@ mod tests {
     use image::{GenericImageView, ImageBuffer, Rgb};
 
     fn make_test_png(width: u32, height: u32) -> Vec<u8> {
-        let img: ImageBuffer<Rgb<u8>, Vec<u8>> =
-            ImageBuffer::from_fn(width, height, |x, y| Rgb([(x % 255) as u8, (y % 255) as u8, 128]));
+        let img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_fn(width, height, |x, y| {
+            Rgb([(x % 255) as u8, (y % 255) as u8, 128])
+        });
         let mut buf = Vec::new();
         DynamicImage::ImageRgb8(img)
             .write_to(&mut Cursor::new(&mut buf), ImageFormat::Png)
@@ -537,9 +539,17 @@ mod tests {
         // Direct hinted pixel is kept (255).
         assert_eq!(alpha[8 * 32 + 12], 255);
         // Neighbor inside same-colored red region (x=15, y=8) snaps strongly toward Keep.
-        assert!(alpha[8 * 32 + 15] > 180, "expected red neighbor to snap keep, got {}", alpha[8 * 32 + 15]);
+        assert!(
+            alpha[8 * 32 + 15] > 180,
+            "expected red neighbor to snap keep, got {}",
+            alpha[8 * 32 + 15]
+        );
         // Neighbor across the color edge in blue region (x=17, y=8) stays near 0.
-        assert!(alpha[8 * 32 + 17] < 20, "expected blue neighbor to stay erased, got {}", alpha[8 * 32 + 17]);
+        assert!(
+            alpha[8 * 32 + 17] < 20,
+            "expected blue neighbor to stay erased, got {}",
+            alpha[8 * 32 + 17]
+        );
     }
 
     #[test]
