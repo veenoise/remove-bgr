@@ -67,6 +67,16 @@ Frontend environment variables:
 
 When hosting behind Cloudflare Tunnel with Cloudflare rate limiting rules at the edge, pass `--disable-rate-limit` (or `DISABLE_RATE_LIMIT=true`) on the backend so visitors are not double-throttled. The `demo` profile in `docker-compose.yml` sets this automatically.
 
+## CI and container releases
+
+GitHub Actions workflows live in `.github/workflows/`:
+
+- `backend-ci.yml` runs `cargo fmt --check`, `cargo clippy`, and `cargo test` when `backend/` changes.
+- `frontend-ci.yml` runs `pnpm run lint` and `pnpm run build` when `frontend/` changes.
+- `release-images.yml` builds `linux/amd64` images on pushes to `main` and `v*.*.*` tags, pushing to `quay.io/veenoise/remove-bgr-api` and `quay.io/veenoise/remove-bgr`.
+
+Add `QUAY_USERNAME` and `QUAY_PASSWORD` (a Quay.io robot account name and token with write access to both repositories) under repository Settings, Secrets and variables, Actions.
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
