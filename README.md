@@ -9,23 +9,19 @@ Open-source background removal app with a Rust API and a Next.js web interface.
 
 ## Quick start with Docker
 
-1. Download the IS-Net model:
+The prebuilt images on Quay.io include the IS-Net model, so no local build or model download is required.
 
 ```bash
-./backend/scripts/download-model.sh ./backend/models
-```
-
-2. Start the full app:
-
-```bash
-# Production mode
-docker compose up --build
+# Production mode (multiple photos at once)
+docker compose up
 
 # Public demo mode (one photo at a time)
-docker compose --profile demo up --build
+docker compose --profile demo up
 ```
 
 Open `http://localhost:3000` in your browser.
+
+To build from source instead of pulling `quay.io/veenoise/remove-bgr-api` and `quay.io/veenoise/remove-bgr`, swap `image:` for `build:` in [docker-compose.yml](docker-compose.yml).
 
 ## Run locally for development
 
